@@ -1,0 +1,25 @@
+#!/bin/bash
+# nmcli wrapper that makes FortiClient VPN visible to NetworkManager-based widgets.
+# Place in ~/.local/bin/nmcli (ensure ~/.local/bin is in PATH before /usr/bin).
+
+# Intercept connect/disconnect for our synthetic FortiClient UUID
+if echo "$*" | grep -q "00000000-0000-0000-0000-forticlient"; then
+  if echo "$*" | grep -q "down"; then
+    /opt/forticlient/forticlient-cli vpn disconnect &>/dev/null
+  else
+    pgrep -f "/opt/forticlient/gui/FortiClient" >/dev/null || /opt/forticlient/gui/FortiClient &>/dev/null &
+  fi
+  exit 0
+fi
+
+output=$(/usr/bin/nmcli "$@")
+# Remove all fctvpn lines and add a single synthetic entry
+cleaned=$(echo "$output" | grep -v "fctvpn")
+active_dev=$(ip link show 2>/dev/null | grep "fctvpn" | grep "LOWER_UP" | grep -o "fctvpn[^:]*" | head -1)
+if [ -n "$active_dev" ]; then
+  echo "$cleaned"
+  echo "FortiClient VPN:00000000-0000-0000-0000-forticlient:vpn:$active_dev"
+else
+  echo "$cleaned"
+  echo "FortiClient VPN:00000000-0000-0000-0000-forticlient:vpn:--"
+fi
